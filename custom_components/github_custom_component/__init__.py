@@ -30,6 +30,9 @@ PLATFORMS: list[Platform] = [
 
 CHECK_SCHEMA = vol.Schema({vol.Optional(CONF_FOLDER): cv.string})
 INSTALL_SCHEMA = vol.Schema({vol.Required(CONF_FOLDER): cv.string})
+# Set up from the UI only. There is no YAML configuration.
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
 ROLLBACK_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_FOLDER): cv.string,

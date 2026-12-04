@@ -18,7 +18,7 @@
           "token": "GitHub token"
         },
         "data_description": {
-          "repo": "Example: https://github.com/owner/repo or owner/repo",
+          "repo": "Example: owner/repo, or the repository's full github.com web address.",
           "branch": "Branch GitHub - Custom_Component should follow, or use for rollback when following releases. The default is main.",
           "token": "Fine-grained personal access token with Contents set to Read-only. Leave empty for a public repository.",
           "track": "What counts as the latest version. Releases follows the newest published GitHub Release, skipping drafts and pre-releases. The branch is still used for the rollback list."
@@ -42,7 +42,7 @@
           "token": "GitHub token"
         },
         "data_description": {
-          "repo": "Example: https://github.com/owner/repo or owner/repo",
+          "repo": "Example: owner/repo, or the repository's full github.com web address.",
           "branch": "Branch to install. The default is main.",
           "token": "Fine-grained personal access token with Contents set to Read-only. Leave empty for a public repository.",
           "track": "Releases installs the newest published GitHub Release now and follows releases after that. Branch installs and follows the tip of the branch."
