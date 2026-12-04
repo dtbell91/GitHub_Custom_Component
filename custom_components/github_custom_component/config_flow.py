@@ -30,11 +30,14 @@ from .const import (
     CONF_PENDING_RESTART,
     CONF_REPO,
     CONF_TOKEN,
+    CONF_TRACK,
     CONF_UPDATE_MODE,
     DEFAULT_BRANCH,
     DEPLOY_NEW,
     DOMAIN,
     INTERVAL_DAILY,
+    TRACK_BRANCH,
+    TRACK_MODES,
     UPDATE_MODE_MANUAL,
     UPDATE_MODES,
 )
@@ -43,6 +46,18 @@ from .errors import AlreadyInstalled, GitHubCustomComponentError, InvalidSchedul
 from .installer import integration_dir, list_integrations
 from .repo import schedule_error
 from .validate import validate_repository
+
+
+def _track_selector() -> SelectSelector:
+    """Choose between following the branch tip and following releases."""
+
+    return SelectSelector(
+        SelectSelectorConfig(
+            options=TRACK_MODES,
+            translation_key="track",
+            mode=SelectSelectorMode.DROPDOWN,
+        )
+    )
 
 
 class GitHubCustomComponentConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -54,6 +69,8 @@ class GitHubCustomComponentConfigFlow(ConfigFlow, domain=DOMAIN):
         self._folder: str | None = None
         self._repo: str | None = None
         self._branch: str | None = None
+        self._track: str = TRACK_BRANCH
+        self._release_tag: str | None = None
         self._token: str = ""
         self._sha: str = ""
         self._candidates: tuple[DeployComponent, ...] = ()
@@ -108,12 +125,15 @@ class GitHubCustomComponentConfigFlow(ConfigFlow, domain=DOMAIN):
                     user_input.get(CONF_TOKEN, ""),
                     user_input[CONF_REPO],
                     user_input.get(CONF_BRANCH) or DEFAULT_BRANCH,
+                    user_input.get(CONF_TRACK) or TRACK_BRANCH,
                 )
             except GitHubCustomComponentError as err:
                 errors["base"] = err.code
             else:
                 self._repo = scan.slug
                 self._branch = scan.branch
+                self._track = user_input.get(CONF_TRACK) or TRACK_BRANCH
+                self._release_tag = scan.release_tag
                 self._sha = scan.sha
                 self._token = user_input.get(CONF_TOKEN, "") or ""
                 self._candidates = scan.components
@@ -212,6 +232,7 @@ class GitHubCustomComponentConfigFlow(ConfigFlow, domain=DOMAIN):
                         CONF_FOLDER: self._folder,
                         CONF_REPO: self._repo,
                         CONF_BRANCH: self._branch,
+                        CONF_TRACK: self._track,
                         CONF_TOKEN: self._token,
                         CONF_UPDATE_MODE: user_input[CONF_UPDATE_MODE],
                         CONF_CHECK_INTERVAL: user_input[CONF_CHECK_INTERVAL],
@@ -272,7 +293,11 @@ class GitHubCustomComponentConfigFlow(ConfigFlow, domain=DOMAIN):
             "domain": selected.domain,
             "version": selected.version,
             "repo": self._repo or "",
-            "sha": self._sha[:7],
+            "sha": (
+                f"{self._sha[:7]} (release {self._release_tag})"
+                if self._release_tag
+                else self._sha[:7]
+            ),
             "next_step": next_step,
             "dependencies": dependencies,
         }
@@ -292,12 +317,14 @@ class GitHubCustomComponentConfigFlow(ConfigFlow, domain=DOMAIN):
                     user_input[CONF_REPO],
                     user_input.get(CONF_BRANCH) or DEFAULT_BRANCH,
                     self._folder or "",
+                    user_input.get(CONF_TRACK) or TRACK_BRANCH,
                 )
             except GitHubCustomComponentError as err:
                 errors["base"] = err.code
             else:
                 self._repo = slug
                 self._branch = branch
+                self._track = user_input.get(CONF_TRACK) or TRACK_BRANCH
                 self._token = user_input.get(CONF_TOKEN, "") or ""
                 return await self.async_step_schedule()
 
@@ -326,6 +353,7 @@ class GitHubCustomComponentConfigFlow(ConfigFlow, domain=DOMAIN):
                         CONF_FOLDER: self._folder,
                         CONF_REPO: self._repo,
                         CONF_BRANCH: self._branch,
+                        CONF_TRACK: self._track,
                         CONF_TOKEN: self._token,
                         CONF_UPDATE_MODE: user_input[CONF_UPDATE_MODE],
                         CONF_CHECK_INTERVAL: user_input[CONF_CHECK_INTERVAL],
@@ -366,6 +394,7 @@ class GitHubCustomComponentConfigFlow(ConfigFlow, domain=DOMAIN):
                     entry.data[CONF_REPO],
                     entry.data.get(CONF_BRANCH),
                     entry.data[CONF_FOLDER],
+                    entry.data.get(CONF_TRACK) or TRACK_BRANCH,
                 )
             except GitHubCustomComponentError as err:
                 errors["base"] = err.code
@@ -408,6 +437,9 @@ class GitHubCustomComponentConfigFlow(ConfigFlow, domain=DOMAIN):
                 vol.Required(
                     CONF_BRANCH, default=defaults.get(CONF_BRANCH, DEFAULT_BRANCH)
                 ): TextSelector(),
+                vol.Required(
+                    CONF_TRACK, default=defaults.get(CONF_TRACK, TRACK_BRANCH)
+                ): _track_selector(),
                 vol.Optional(CONF_TOKEN, default=defaults.get(CONF_TOKEN, "")): TextSelector(
                     TextSelectorConfig(type=TextSelectorType.PASSWORD)
                 ),
@@ -463,6 +495,7 @@ class GitHubCustomComponentOptionsFlow(OptionsFlow):
                     entry.data[CONF_REPO],
                     user_input[CONF_BRANCH],
                     entry.data[CONF_FOLDER],
+                    user_input[CONF_TRACK],
                 )
             except InvalidSchedule:
                 errors["base"] = "automatic_needs_interval"
@@ -475,6 +508,7 @@ class GitHubCustomComponentOptionsFlow(OptionsFlow):
                         **entry.data,
                         CONF_REPO: slug,
                         CONF_BRANCH: branch,
+                        CONF_TRACK: user_input[CONF_TRACK],
                         CONF_TOKEN: token,
                         CONF_UPDATE_MODE: user_input[CONF_UPDATE_MODE],
                         CONF_CHECK_INTERVAL: user_input[CONF_CHECK_INTERVAL],
@@ -493,6 +527,7 @@ class GitHubCustomComponentOptionsFlow(OptionsFlow):
         )
         defaults = {
             CONF_BRANCH: entry.data.get(CONF_BRANCH, DEFAULT_BRANCH),
+            CONF_TRACK: entry.data.get(CONF_TRACK) or TRACK_BRANCH,
             CONF_UPDATE_MODE: mode,
             CONF_CHECK_INTERVAL: interval,
         }
@@ -504,6 +539,7 @@ class GitHubCustomComponentOptionsFlow(OptionsFlow):
             data_schema=vol.Schema(
                 {
                     vol.Required(CONF_BRANCH, default=defaults[CONF_BRANCH]): TextSelector(),
+                    vol.Required(CONF_TRACK, default=defaults[CONF_TRACK]): _track_selector(),
                     vol.Optional(CONF_TOKEN): TextSelector(
                         TextSelectorConfig(type=TextSelectorType.PASSWORD)
                     ),

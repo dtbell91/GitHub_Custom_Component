@@ -10,10 +10,12 @@ import tempfile
 
 from homeassistant.core import HomeAssistant
 
+from .const import TRACK_BRANCH
 from .errors import ComponentInvalid, ManifestNotFound
 from .github_client import GitHubClient
 from .installer import install_new_archive
 from .repo import folder_name_error, normalize_branch, parse_github_repo, split_slug
+from .updater import resolve_target
 
 
 @dataclass(frozen=True)
@@ -35,6 +37,7 @@ class DeployScan:
     branch: str
     sha: str
     components: tuple[DeployComponent, ...]
+    release_tag: str | None = None
 
 
 def component_from_manifest(data: dict, *, directory_name: str | None) -> DeployComponent:
@@ -116,21 +119,30 @@ async def discover_components(
 
 
 async def find_deploy_targets(
-    session, token: str | None, repo_url: str, branch: str | None
+    session,
+    token: str | None,
+    repo_url: str,
+    branch: str | None,
+    track: str = TRACK_BRANCH,
 ) -> DeployScan:
-    """Resolve the branch tip and list integrations that can be deployed."""
+    """Resolve the branch tip, or the latest release, and list integrations that can be deployed."""
 
     parsed = parse_github_repo(repo_url)
     branch_name = normalize_branch(branch or parsed.branch)
     client = GitHubClient(session, token)
     await client.get_repo(parsed.owner, parsed.repo)
-    commit = await client.get_commit(parsed.owner, parsed.repo, branch_name)
+    await client.get_commit(parsed.owner, parsed.repo, branch_name)
+    target = await resolve_target(
+        client, owner=parsed.owner, repo=parsed.repo, branch=branch_name, track=track
+    )
+    commit = await client.get_commit(parsed.owner, parsed.repo, target.ref)
     components = await discover_components(client, parsed.owner, parsed.repo, commit.sha)
     return DeployScan(
         slug=parsed.slug,
         branch=branch_name,
         sha=commit.sha,
         components=components,
+        release_tag=target.release.tag if target.release else None,
     )
 
 

@@ -11,6 +11,8 @@ from custom_components.github_custom_component.const import CHECK_INTERVALS, UPD
 from custom_components.github_custom_component.errors import InvalidSchedule, InvalidUrl
 from custom_components.github_custom_component.policy import persisted_state
 from custom_components.github_custom_component.repo import (
+    BUILTIN_DOMAINS,
+    folder_name_error,
     normalize_branch,
     parse_github_repo,
     redact_config,
@@ -103,7 +105,7 @@ def test_redaction_and_attributes_do_not_carry_a_token() -> None:
     assert "ghp_secret" not in json.dumps(redacted)
     assert redact_config({"token": ""})["token"] == "not set"
     attrs = status_attributes(
-        folder="demo",
+        folder="sample",
         repo="owner/repo",
         branch="main",
         installed_sha="abc",
@@ -160,3 +162,38 @@ def test_check_intervals_match_the_ui_strings() -> None:
     assert CHECK_INTERVALS["hourly"].total_seconds() == 3600
     assert CHECK_INTERVALS["daily"].days == 1
     assert CHECK_INTERVALS["weekly"].days == 7
+
+
+def test_builtin_domains_are_loaded() -> None:
+    assert {"http", "auth", "homeassistant", "update"} <= BUILTIN_DOMAINS
+
+
+@pytest.mark.parametrize("folder", ["http", "HTTP", "auth", "homeassistant", "update", "demo"])
+def test_folder_name_rejects_builtin_integrations(folder: str) -> None:
+    problem = folder_name_error(folder)
+    assert problem is not None
+    assert "built-in" in problem
+
+
+@pytest.mark.parametrize("folder", ["sample\n", "sample/x", "1demo", "", "github_custom_component"])
+def test_folder_name_rejects_unsafe_names(folder: str) -> None:
+    assert folder_name_error(folder) is not None
+
+
+@pytest.mark.parametrize("folder", ["melbourne_pollen", "sample", "My_Component2"])
+def test_folder_name_accepts_custom_names(folder: str) -> None:
+    assert folder_name_error(folder) is None
+
+
+def test_status_attributes_report_tracking() -> None:
+    attrs = status_attributes(
+        folder="sample",
+        repo="owner/repo",
+        branch="main",
+        installed_sha="abc",
+        remote_sha="def",
+        track="releases",
+        release_tag="v1.2.0",
+    )
+    assert attrs["tracking"] == "releases"
+    assert attrs["latest_release"] == "v1.2.0"

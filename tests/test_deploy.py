@@ -39,21 +39,21 @@ class _Client:
 
 def test_manifest_requires_domain_name_version_and_a_safe_folder() -> None:
     component = component_from_manifest(
-        {"domain": "demo", "name": "Demo", "version": "1.2.0", "dependencies": ["http"]},
-        directory_name="demo",
+        {"domain": "sample", "name": "Demo", "version": "1.2.0", "dependencies": ["http"]},
+        directory_name="sample",
     )
-    assert component.domain == "demo"
+    assert component.domain == "sample"
     assert component.dependencies == ("http",)
     assert component.config_flow is False
 
     with pytest.raises(ComponentInvalid):
         component_from_manifest(
-            {"domain": "demo", "name": "Demo"},
-            directory_name="demo",
+            {"domain": "sample", "name": "Demo"},
+            directory_name="sample",
         )
     with pytest.raises(ComponentInvalid):
         component_from_manifest(
-            {"domain": "demo", "name": "Demo", "version": "1.0.0"},
+            {"domain": "sample", "name": "Demo", "version": "1.0.0"},
             directory_name="other",
         )
     with pytest.raises(ComponentInvalid):
@@ -91,9 +91,9 @@ async def test_discover_returns_root_and_nested_components() -> None:
 
 async def test_discover_reports_a_manifest_that_cannot_be_loaded() -> None:
     client = _Client()
-    client.files.update({"custom_components/demo/manifest.json"})
-    client.texts["custom_components/demo/manifest.json"] = _manifest("demo")
-    client.dirs["custom_components"] = [{"type": "dir", "name": "demo"}]
+    client.files.update({"custom_components/sample/manifest.json"})
+    client.texts["custom_components/sample/manifest.json"] = _manifest("sample")
+    client.dirs["custom_components"] = [{"type": "dir", "name": "sample"}]
 
     with pytest.raises(ComponentInvalid):
         await discover_components(client, "owner", "repo", "abc")

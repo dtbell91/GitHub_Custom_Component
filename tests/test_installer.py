@@ -36,29 +36,29 @@ def _zip(path: Path, files: dict[str, str]) -> None:
 
 def test_install_replaces_hacs_layout_and_removes_stale_files(tmp_path: Path) -> None:
     archive = tmp_path / "repo.zip"
-    prefix = "owner-demo-abc/"
+    prefix = "owner-sample-abc/"
     _zip(
         archive,
         {
-            prefix + "custom_components/demo/manifest.json": _manifest("demo", "1.2.0"),
-            prefix + "custom_components/demo/__init__.py": "UPDATED = True\n",
-            prefix + "custom_components/demo/new.py": "value = 1\n",
+            prefix + "custom_components/sample/manifest.json": _manifest("sample", "1.2.0"),
+            prefix + "custom_components/sample/__init__.py": "UPDATED = True\n",
+            prefix + "custom_components/sample/new.py": "value = 1\n",
             prefix + "README.md": "not installed\n",
         },
     )
     config = tmp_path / "config"
-    folder = config / "custom_components" / "demo"
+    folder = config / "custom_components" / "sample"
     folder.mkdir(parents=True)
-    (folder / "manifest.json").write_text(_manifest("demo", "1.0.0"), encoding="utf-8")
+    (folder / "manifest.json").write_text(_manifest("sample", "1.0.0"), encoding="utf-8")
     (folder / "old.py").write_text("stale = True\n", encoding="utf-8")
 
-    version = install_archive(archive, config, "demo")
+    version = install_archive(archive, config, "sample")
 
     assert version == "1.2.0"
     assert (folder / "new.py").is_file()
     assert (folder / "__init__.py").read_text(encoding="utf-8") == "UPDATED = True\n"
     assert not (folder / "old.py").exists()
-    assert not (folder.parent / "demo.github-custom-component-backup").exists()
+    assert not (folder.parent / "sample.github-custom-component-backup").exists()
     assert not (config / "custom_components" / "README.md").exists()
 
 
@@ -67,13 +67,13 @@ def test_root_manifest_layout_is_accepted(tmp_path: Path) -> None:
     _zip(
         archive,
         {
-            "manifest.json": _manifest("demo", "2.0.0"),
+            "manifest.json": _manifest("sample", "2.0.0"),
             "__init__.py": "ROOT = True\n",
         },
     )
     config = tmp_path / "config"
-    version = install_archive(archive, config, "demo")
-    installed = config / "custom_components" / "demo"
+    version = install_archive(archive, config, "sample")
+    installed = config / "custom_components" / "sample"
     assert version == "2.0.0"
     assert (installed / "__init__.py").is_file()
 
@@ -105,11 +105,11 @@ def test_symlink_entries_are_rejected(tmp_path: Path) -> None:
 
 
 def test_domain_mismatch_and_self_update_are_refused(tmp_path: Path) -> None:
-    nested = tmp_path / "extract" / "custom_components" / "demo"
+    nested = tmp_path / "extract" / "custom_components" / "sample"
     nested.mkdir(parents=True)
     (nested / "manifest.json").write_text(_manifest("other", "1.0.0"), encoding="utf-8")
     with pytest.raises(ManifestMismatch):
-        locate_component(tmp_path / "extract", "demo")
+        locate_component(tmp_path / "extract", "sample")
 
     config = tmp_path / "config"
     archive = tmp_path / "github-custom-component.zip"
@@ -117,18 +117,18 @@ def test_domain_mismatch_and_self_update_are_refused(tmp_path: Path) -> None:
     with pytest.raises(ArchiveError):
         install_archive(archive, config, "github_custom_component")
     with pytest.raises(ArchiveError):
-        install_archive(archive, config, "../demo")
+        install_archive(archive, config, "../sample")
 
 
 def test_folder_list_skips_itself_and_folders_without_a_manifest(tmp_path: Path) -> None:
     base = tmp_path / "custom_components"
-    (base / "demo").mkdir(parents=True)
-    (base / "demo" / "manifest.json").write_text(_manifest("demo", "1.0.0"), encoding="utf-8")
+    (base / "sample").mkdir(parents=True)
+    (base / "sample" / "manifest.json").write_text(_manifest("sample", "1.0.0"), encoding="utf-8")
     (base / "github_custom_component").mkdir()
     (base / "github_custom_component" / "manifest.json").write_text(_manifest("github_custom_component", "1.0.0"), encoding="utf-8")
     (base / "notes").mkdir()
     found = list_integrations(tmp_path)
-    assert [item[0] for item in found] == ["demo"]
+    assert [item[0] for item in found] == ["sample"]
     assert "1.0.0" in found[0][1]
 
 
@@ -137,31 +137,31 @@ def test_install_new_creates_a_missing_folder(tmp_path: Path) -> None:
     _zip(
         archive,
         {
-            "owner-demo-abc/custom_components/demo/manifest.json": _manifest("demo", "3.0.0"),
-            "owner-demo-abc/custom_components/demo/__init__.py": "NEW = True\n",
+            "owner-sample-abc/custom_components/sample/manifest.json": _manifest("sample", "3.0.0"),
+            "owner-sample-abc/custom_components/sample/__init__.py": "NEW = True\n",
         },
     )
     config = tmp_path / "config"
-    version = install_new_archive(archive, config, "demo")
-    installed = config / "custom_components" / "demo"
+    version = install_new_archive(archive, config, "sample")
+    installed = config / "custom_components" / "sample"
     assert version == "3.0.0"
     assert (installed / "__init__.py").read_text(encoding="utf-8") == "NEW = True\n"
 
 
 def test_install_new_refuses_to_overwrite_an_existing_folder(tmp_path: Path) -> None:
     archive = tmp_path / "repo.zip"
-    _zip(archive, {"manifest.json": _manifest("demo", "3.0.0"), "__init__.py": "NEW = True\n"})
+    _zip(archive, {"manifest.json": _manifest("sample", "3.0.0"), "__init__.py": "NEW = True\n"})
     config = tmp_path / "config"
-    existing = config / "custom_components" / "demo"
+    existing = config / "custom_components" / "sample"
     existing.mkdir(parents=True)
-    (existing / "manifest.json").write_text(_manifest("demo", "1.0.0"), encoding="utf-8")
+    (existing / "manifest.json").write_text(_manifest("sample", "1.0.0"), encoding="utf-8")
     (existing / "keep.py").write_text("keep = True\n", encoding="utf-8")
 
     with pytest.raises(AlreadyInstalled):
-        install_new_archive(archive, config, "demo")
+        install_new_archive(archive, config, "sample")
 
     assert (existing / "keep.py").read_text(encoding="utf-8") == "keep = True\n"
-    assert not (existing.parent / "demo.github-custom-component-new").exists()
+    assert not (existing.parent / "sample.github-custom-component-new").exists()
 
 
 def test_install_new_removes_a_partial_folder(tmp_path: Path) -> None:
@@ -169,13 +169,13 @@ def test_install_new_removes_a_partial_folder(tmp_path: Path) -> None:
     _zip(archive, {"README.md": "nothing here"})
     config = tmp_path / "config"
     with pytest.raises(ManifestNotFound):
-        install_new_archive(archive, config, "demo")
-    assert not (config / "custom_components" / "demo").exists()
-    assert not (config / "custom_components" / "demo.github-custom-component-new").exists()
+        install_new_archive(archive, config, "sample")
+    assert not (config / "custom_components" / "sample").exists()
+    assert not (config / "custom_components" / "sample.github-custom-component-new").exists()
 
 
 def test_missing_component_is_reported(tmp_path: Path) -> None:
     archive = tmp_path / "empty.zip"
     _zip(archive, {"README.md": "nothing here"})
     with pytest.raises(ManifestNotFound):
-        install_archive(archive, tmp_path / "config", "demo")
+        install_archive(archive, tmp_path / "config", "sample")

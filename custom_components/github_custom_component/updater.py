@@ -4,9 +4,29 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .github_client import GitHubClient
+from .const import TRACK_RELEASES
+from .github_client import GitHubClient, ReleaseInfo
 from .policy import Decision, decide_check
 from .repo import version_displays
+
+
+@dataclass(frozen=True)
+class Target:
+    """The ref a check compares against: a branch, or the latest release's tag."""
+
+    ref: str
+    release: ReleaseInfo | None = None
+
+
+async def resolve_target(
+    client: GitHubClient, *, owner: str, repo: str, branch: str, track: str
+) -> Target:
+    """Return what "latest" means for this entry."""
+
+    if track == TRACK_RELEASES:
+        release = await client.get_latest_release(owner, repo)
+        return Target(ref=release.tag, release=release)
+    return Target(ref=branch)
 
 
 @dataclass(frozen=True)
@@ -20,6 +40,7 @@ class Evaluation:
     decision: Decision
     installed_display: str
     latest_display: str
+    release_url: str | None = None
 
     @property
     def update_available(self) -> bool:
@@ -40,11 +61,16 @@ async def evaluate_update(
     installed_sha: str | None,
     update_mode: str,
     paused: bool = False,
+    release: ReleaseInfo | None = None,
 ) -> Evaluation:
-    """Fetch the remote commit and manifest, then apply the update policy."""
+    """Fetch the remote commit and manifest, then apply the update policy.
+
+    ``branch`` is the ref to compare against: a branch name, or the tag of
+    ``release`` when the entry follows releases.
+    """
 
     commit = await client.get_commit(owner, repo, branch)
-    manifest = await client.get_manifest(owner, repo, branch, folder)
+    manifest = await client.get_manifest(owner, repo, commit.sha, folder)
     decision = decide_check(
         previous_sha=installed_sha,
         previous_bootstrapped=bootstrapped,
@@ -63,11 +89,12 @@ async def evaluate_update(
     return Evaluation(
         remote_sha=commit.sha,
         remote_version=manifest.version,
-        commit_message=commit.message,
+        commit_message=release.notes if release else commit.message,
         local_version=local_version,
         decision=decision,
         installed_display=installed_display,
         latest_display=latest_display,
+        release_url=release.url if release else None,
     )
 
 
@@ -110,6 +137,8 @@ def status_attributes(
     installed_sha: str | None,
     remote_sha: str | None,
     paused: bool = False,
+    track: str = "branch",
+    release_tag: str | None = None,
 ) -> dict[str, str | None]:
     """Extra state attributes. These must never include a token."""
 
@@ -117,6 +146,8 @@ def status_attributes(
         "folder": folder,
         "repository": repo,
         "branch": branch,
+        "tracking": track,
+        "latest_release": release_tag,
         "installed_commit": installed_sha,
         "latest_commit": remote_sha,
         "paused": "true" if paused else "false",

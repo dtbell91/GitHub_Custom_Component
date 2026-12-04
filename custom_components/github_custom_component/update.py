@@ -52,6 +52,8 @@ class ComponentRepositoryUpdateEntity(GitHubCustomComponentEntity, UpdateEntity)
     def release_url(self) -> str | None:
         if self.coordinator.data is None:
             return None
+        if self.coordinator.data.release_url:
+            return self.coordinator.data.release_url
         return (
             f"https://github.com/{self.coordinator.repo}/commit/"
             f"{self.coordinator.data.remote_sha}"
@@ -102,13 +104,13 @@ class ComponentRepositoryUpdateEntity(GitHubCustomComponentEntity, UpdateEntity)
         paused = (
             "Updates are paused on the installed version. "
             "Automatic checks will not replace it. "
-            "Turn off Updates paused, or install the latest version, to follow the branch again."
+            "Turn off Updates paused, or install the latest version, to follow updates again."
         )
         if message:
             return f"{paused}\n\n{message}"
         return paused
 
     async def async_install(self, version: str | None, backup: bool, **kwargs: object) -> None:
-        """Download the latest commit over the custom component folder."""
+        """Download the latest commit or release over the custom component folder."""
 
         await self.coordinator.async_install()

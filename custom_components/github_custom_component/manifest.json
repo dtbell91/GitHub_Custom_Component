@@ -1,13 +1,15 @@
 {
   "domain": "github_custom_component",
   "name": "GitHub - Custom_Component",
-  "codeowners": ["@HammondAutomationHub"],
+  "codeowners": [
+    "@dtbell91"
+  ],
   "config_flow": true,
-  "dependencies": ["frontend", "lovelace"],
-  "documentation": "https://github.com/HammondAutomationHub/GitHub_Custom_Component",
+  "dependencies": [],
+  "documentation": "https://github.com/dtbell91/GitHub_Custom_Component",
   "integration_type": "service",
   "iot_class": "cloud_polling",
-  "issue_tracker": "https://github.com/HammondAutomationHub/GitHub_Custom_Component/issues",
+  "issue_tracker": "https://github.com/dtbell91/GitHub_Custom_Component/issues",
   "requirements": [],
-  "version": "1.0.0"
+  "version": "1.1.0"
 }

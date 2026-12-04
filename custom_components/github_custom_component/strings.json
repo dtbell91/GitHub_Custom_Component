@@ -14,12 +14,14 @@
         "data": {
           "repo": "Repository",
           "branch": "Branch",
+          "track": "Follow",
           "token": "GitHub token"
         },
         "data_description": {
           "repo": "Example: https://github.com/owner/repo or owner/repo",
-          "branch": "Branch GitHub - Custom_Component should follow. The default is main.",
-          "token": "Fine-grained personal access token with Contents set to Read-only. Leave empty for a public repository."
+          "branch": "Branch GitHub - Custom_Component should follow, or use for rollback when following releases. The default is main.",
+          "token": "Fine-grained personal access token with Contents set to Read-only. Leave empty for a public repository.",
+          "track": "What counts as the latest version. Releases follows the newest published GitHub Release, skipping drafts and pre-releases. The branch is still used for the rollback list."
         }
       },
       "schedule": {
@@ -36,12 +38,14 @@
         "data": {
           "repo": "Repository",
           "branch": "Branch",
+          "track": "Follow",
           "token": "GitHub token"
         },
         "data_description": {
           "repo": "Example: https://github.com/owner/repo or owner/repo",
           "branch": "Branch to install. The default is main.",
-          "token": "Fine-grained personal access token with Contents set to Read-only. Leave empty for a public repository."
+          "token": "Fine-grained personal access token with Contents set to Read-only. Leave empty for a public repository.",
+          "track": "Releases installs the newest published GitHub Release now and follows releases after that. Branch installs and follows the tip of the branch."
         }
       },
       "deploy_choose": {
@@ -78,9 +82,10 @@
       "cannot_connect": "Could not reach GitHub.",
       "archive_invalid": "The repository archive could not be installed.",
       "already_installed": "That integration is already in custom_components. Choose its folder to update it instead of deploying a new copy.",
-      "component_invalid": "The repository needs a manifest.json with domain, name, and version, plus an __init__.py. The domain must match the folder name.",
+      "component_invalid": "The repository needs a manifest.json with domain, name, and version, plus an __init__.py. The domain must match the folder name and must not be the name of a built-in Home Assistant integration.",
       "automatic_needs_interval": "Automatic updates need a scheduled check. Choose hourly, daily, weekly, or another interval.",
-      "unknown": "Something went wrong. See the logs."
+      "unknown": "Something went wrong. See the logs.",
+      "no_release": "The repository has no published release. Publish one, or follow the branch instead."
     },
     "abort": {
       "already_configured": "That integration folder is already managed by GitHub - Custom_Component.",
@@ -96,12 +101,14 @@
         "description": "Updating `{folder}` from `{repo}`. Leave the token empty to keep the token that is already saved.",
         "data": {
           "branch": "Branch",
+          "track": "Follow",
           "token": "GitHub token",
           "update_mode": "When an update is found",
           "check_interval": "How often to check"
         },
         "data_description": {
-          "token": "Leave empty to keep the current token."
+          "token": "Leave empty to keep the current token.",
+          "track": "Branch follows every commit on the branch. Releases follows the newest published GitHub Release."
         }
       }
     }
@@ -121,6 +128,12 @@
         "12h": "Every 12 hours",
         "daily": "Daily",
         "weekly": "Weekly"
+      }
+    },
+    "track": {
+      "options": {
+        "branch": "Branch — every commit on the branch",
+        "releases": "Releases — the newest published GitHub Release"
       }
     }
   },
@@ -194,7 +207,7 @@
     },
     "install_update": {
       "name": "Install update",
-      "description": "Download the latest commit for one folder and clear Updates paused.",
+      "description": "Download the latest commit or release for one folder and clear Updates paused.",
       "fields": {
         "folder": {
           "name": "Folder",

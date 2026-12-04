@@ -17,6 +17,7 @@ from .errors import (
     CannotConnect,
     InvalidAuth,
     ManifestMismatch,
+    NoRelease,
     ManifestNotFound,
     RateLimited,
     RepoNotFound,
@@ -56,6 +57,24 @@ class RemoteManifest:
     version: str
     domain: str
     path: str
+
+
+@dataclass(frozen=True)
+class ReleaseInfo:
+    """The newest published release of a repository."""
+
+    tag: str
+    name: str
+    body: str
+    url: str
+
+    @property
+    def notes(self) -> str:
+        """Release title and body, for the Update entity's release notes."""
+
+        title = self.name.strip() or self.tag
+        body = self.body.strip()
+        return f"{title}\n\n{body}" if body else title
 
 
 class _NotFound(Exception):
@@ -103,6 +122,26 @@ class GitHubClient:
         if not sha:
             raise CannotConnect("GitHub did not return a commit.")
         return CommitInfo(sha=sha, message=message[:4000])
+
+    async def get_latest_release(self, owner: str, repo: str) -> ReleaseInfo:
+        """Return the newest published release. Drafts and pre-releases are skipped."""
+
+        url = f"{self._api_base}/repos/{_seg(owner)}/{_seg(repo)}/releases/latest"
+        try:
+            data = await self._get_json(url)
+        except _NotFound as err:
+            raise NoRelease(
+                "The repository has no published release. Publish one, or follow the branch instead."
+            ) from err
+        tag = str(data.get("tag_name") or "")
+        if not tag:
+            raise CannotConnect("GitHub returned a release without a tag.")
+        return ReleaseInfo(
+            tag=tag,
+            name=str(data.get("name") or ""),
+            body=str(data.get("body") or "")[:4000],
+            url=str(data.get("html_url") or ""),
+        )
 
     async def list_history(self, owner: str, repo: str, branch: str) -> list[HistoryRef]:
         """Return recent tags and commits that can be installed."""

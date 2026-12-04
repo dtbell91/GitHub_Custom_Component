@@ -20,6 +20,7 @@ async def async_get_config_entry_diagnostics(
     return {
         "config": redact_config(dict(entry.data)),
         "options": {
+            "track": coordinator.track,
             CONF_UPDATE_MODE: coordinator.update_mode,
             CONF_CHECK_INTERVAL: coordinator.check_interval,
         },
@@ -34,6 +35,7 @@ async def async_get_config_entry_diagnostics(
             "update_available": status.update_available,
             "local_version": status.local_version,
             "remote_version": status.remote_version,
+            "latest_release": status.release_tag,
         },
         "last_error": str(coordinator.last_exception) if coordinator.last_exception else None,
     }

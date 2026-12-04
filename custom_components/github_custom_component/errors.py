@@ -33,6 +33,12 @@ class BranchNotFound(GitHubCustomComponentError):
     code = "branch_not_found"
 
 
+class NoRelease(GitHubCustomComponentError):
+    """The repository has no published release to follow."""
+
+    code = "no_release"
+
+
 class ManifestNotFound(GitHubCustomComponentError):
     """custom component manifest.json was not in the repository."""
 

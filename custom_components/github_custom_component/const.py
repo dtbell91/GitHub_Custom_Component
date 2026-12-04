@@ -9,6 +9,7 @@ DOMAIN = "github_custom_component"
 CONF_FOLDER = "folder"
 CONF_REPO = "repo"
 CONF_BRANCH = "branch"
+CONF_TRACK = "track"
 CONF_TOKEN = "token"
 CONF_UPDATE_MODE = "update_mode"
 CONF_CHECK_INTERVAL = "check_interval"
@@ -20,6 +21,12 @@ DEPLOY_NEW = "__deploy_new__"
 UPDATE_MODE_MANUAL = "manual"
 UPDATE_MODE_AUTOMATIC = "automatic"
 UPDATE_MODES = [UPDATE_MODE_MANUAL, UPDATE_MODE_AUTOMATIC]
+
+# What counts as the latest version: the tip of the branch, or the newest
+# published GitHub Release (drafts and pre-releases are skipped).
+TRACK_BRANCH = "branch"
+TRACK_RELEASES = "releases"
+TRACK_MODES = [TRACK_BRANCH, TRACK_RELEASES]
 
 INTERVAL_MANUAL = "manual"
 INTERVAL_HOURLY = "hourly"

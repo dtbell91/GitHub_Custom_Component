@@ -45,7 +45,7 @@ class GitHubCustomComponentPauseSwitch(GitHubCustomComponentEntity, SwitchEntity
                 "Updates are paused. This folder stays on the installed version."
             )
         else:
-            effect = "Updates are not paused. Checks can follow the branch."
+            effect = "Updates are not paused. Checks follow the branch or releases."
         return {"effect": effect}
 
     async def async_turn_on(self, **kwargs: object) -> None:
@@ -54,6 +54,6 @@ class GitHubCustomComponentPauseSwitch(GitHubCustomComponentEntity, SwitchEntity
         await self.coordinator.async_set_paused(True)
 
     async def async_turn_off(self, **kwargs: object) -> None:
-        """Allow the next check to follow the branch again."""
+        """Allow the next check to follow updates again."""
 
         await self.coordinator.async_set_paused(False)

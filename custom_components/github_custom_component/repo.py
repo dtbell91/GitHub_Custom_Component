@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import pkgutil
 import re
 
 from .const import DEFAULT_BRANCH
@@ -20,7 +21,24 @@ _SSH = re.compile(
     re.IGNORECASE,
 )
 _SLUG = re.compile(rf"^(?P<owner>{_OWNER})/(?P<repo>{_REPO})$")
-_FOLDER = re.compile(r"[a-zA-Z][a-zA-Z0-9_]*$")
+_FOLDER = re.compile(r"[a-zA-Z][a-zA-Z0-9_]*")
+
+
+def _builtin_domains() -> frozenset[str]:
+    """Return the domains of the integrations that ship with Home Assistant.
+
+    Read once at import time, which Home Assistant runs in an executor, so the
+    directory listing never blocks the event loop.
+    """
+
+    try:
+        import homeassistant.components as components
+    except ImportError:
+        return frozenset()
+    return frozenset(module.name for module in pkgutil.iter_modules(components.__path__))
+
+
+BUILTIN_DOMAINS = _builtin_domains()
 
 
 @dataclass(frozen=True)
@@ -104,8 +122,13 @@ def folder_name_error(folder: str) -> str | None:
 
     if folder == "github_custom_component":
         return "GitHub - Custom_Component will not update its own folder."
-    if not _FOLDER.match(folder):
+    if not _FOLDER.fullmatch(folder):
         return "Integration folder names must be letters, numbers, and underscores."
+    if folder.lower() in BUILTIN_DOMAINS:
+        return (
+            f"{folder} is a built-in Home Assistant integration. A custom component "
+            "with that name would replace it, so GitHub - Custom_Component will not write it."
+        )
     return None
 
 

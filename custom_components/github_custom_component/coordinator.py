@@ -24,11 +24,13 @@ from .const import (
     CONF_PENDING_RESTART,
     CONF_REPO,
     CONF_TOKEN,
+    CONF_TRACK,
     CONF_UPDATE_MODE,
     DOMAIN,
     ISSUE_RESTART,
     NOTIFICATION_RESTART,
     STORAGE_VERSION,
+    TRACK_BRANCH,
     UPDATE_MODE_AUTOMATIC,
     VERSION_PROMPT,
 )
@@ -40,9 +42,11 @@ from .policy import persisted_state
 from .repo import normalize_branch, split_slug
 from .updater import (
     Evaluation,
+    Target,
     check_status_text,
     evaluate_update,
     in_sync_displays,
+    resolve_target,
     status_attributes,
     version_displays,
 )
@@ -64,7 +68,11 @@ class GitHubCustomComponentStatus:
         update_available: bool,
         local_version: str,
         remote_version: str,
+        release_url: str | None = None,
+        release_tag: str | None = None,
     ) -> None:
+        self.release_url = release_url
+        self.release_tag = release_tag
         self.installed_sha = installed_sha
         self.remote_sha = remote_sha
         self.installed_display = installed_display
@@ -111,6 +119,12 @@ class GitHubCustomComponentCoordinator(DataUpdateCoordinator[GitHubCustomCompone
         """Return the configured branch."""
 
         return normalize_branch(self.entry.data.get(CONF_BRANCH))
+
+    @property
+    def track(self) -> str:
+        """Return branch or releases: what counts as the latest version."""
+
+        return self.entry.data.get(CONF_TRACK) or TRACK_BRANCH
 
     @property
     def update_mode(self) -> str:
@@ -240,6 +254,8 @@ class GitHubCustomComponentCoordinator(DataUpdateCoordinator[GitHubCustomCompone
                     update_available=False,
                     local_version=version,
                     remote_version=version,
+                    release_url=status.release_url,
+                    release_tag=status.release_tag,
                 )
             )
             _LOGGER.info(
@@ -278,6 +294,8 @@ class GitHubCustomComponentCoordinator(DataUpdateCoordinator[GitHubCustomCompone
             installed_sha=status.installed_sha if status else None,
             remote_sha=status.remote_sha if status else None,
             paused=self.paused,
+            track=self.track,
+            release_tag=status.release_tag if status else None,
         )
 
     async def _async_update_data(self) -> GitHubCustomComponentStatus:
@@ -293,21 +311,26 @@ class GitHubCustomComponentCoordinator(DataUpdateCoordinator[GitHubCustomCompone
         local_version = await self.hass.async_add_executor_job(
             read_local_version, Path(self.hass.config.config_dir), self.folder
         )
+        client = self._client()
+        target = await self._target(client)
         evaluation = await evaluate_update(
-            self._client(),
+            client,
             owner=self.owner,
             repo=self.repo_name,
-            branch=self.branch,
+            branch=target.ref,
             folder=self.folder,
             local_version=local_version,
             bootstrapped=bool(self._persisted.get("bootstrapped")),
             installed_sha=self._persisted.get("installed_sha"),
             update_mode=self.update_mode,
             paused=self.paused,
+            release=target.release,
         )
         await self._refresh_history()
         if not apply_policy:
-            return self._status_from(evaluation, installed_sha=evaluation.decision.installed_sha)
+            return self._status_from(
+                evaluation, target, installed_sha=evaluation.decision.installed_sha
+            )
 
         self._persisted = persisted_state(
             bootstrapped=True,
@@ -345,6 +368,8 @@ class GitHubCustomComponentCoordinator(DataUpdateCoordinator[GitHubCustomCompone
                 update_available=False,
                 local_version=version,
                 remote_version=version,
+                release_url=evaluation.release_url,
+                release_tag=target.release.tag if target.release else None,
             )
 
         if evaluation.update_available:
@@ -354,7 +379,9 @@ class GitHubCustomComponentCoordinator(DataUpdateCoordinator[GitHubCustomCompone
                 evaluation.installed_display,
                 evaluation.latest_display,
             )
-        return self._status_from(evaluation, installed_sha=evaluation.decision.installed_sha)
+        return self._status_from(
+            evaluation, target, installed_sha=evaluation.decision.installed_sha
+        )
 
     async def async_install_ref(self, ref: str, *, paused: bool | None = None) -> None:
         """Install a tag or commit.
@@ -378,14 +405,23 @@ class GitHubCustomComponentCoordinator(DataUpdateCoordinator[GitHubCustomCompone
             commit = await client.get_commit(self.owner, self.repo_name, ref)
             await client.get_manifest(self.owner, self.repo_name, commit.sha, self.folder)
             version = await self._apply(commit.sha)
+            release_url: str | None = None
+            release_tag: str | None = None
             if self.data and self.data.remote_sha:
                 tip = self.data.remote_sha
                 remote_version = self.data.remote_version
                 forward_message = self.data.commit_message
+                release_url = self.data.release_url
+                release_tag = self.data.release_tag
             else:
-                tip_commit = await client.get_commit(self.owner, self.repo_name, self.branch)
+                target = await self._target(client)
+                tip_commit = await client.get_commit(self.owner, self.repo_name, target.ref)
                 tip = tip_commit.sha
                 forward_message = tip_commit.message
+                if target.release:
+                    forward_message = target.release.notes
+                    release_url = target.release.url
+                    release_tag = target.release.tag
                 if tip == commit.sha:
                     remote_version = version
                 else:
@@ -420,6 +456,8 @@ class GitHubCustomComponentCoordinator(DataUpdateCoordinator[GitHubCustomCompone
                     update_available=behind,
                     local_version=version,
                     remote_version=remote_version if behind else version,
+                    release_url=release_url,
+                    release_tag=release_tag,
                 )
             )
             _LOGGER.info(
@@ -456,7 +494,20 @@ class GitHubCustomComponentCoordinator(DataUpdateCoordinator[GitHubCustomCompone
             return
         self._selected_label = match.label
 
-    def _status_from(self, evaluation: Evaluation, *, installed_sha: str | None) -> GitHubCustomComponentStatus:
+    async def _target(self, client: GitHubClient) -> Target:
+        """Resolve the branch, or the latest release's tag, that a check compares against."""
+
+        return await resolve_target(
+            client,
+            owner=self.owner,
+            repo=self.repo_name,
+            branch=self.branch,
+            track=self.track,
+        )
+
+    def _status_from(
+        self, evaluation: Evaluation, target: Target, *, installed_sha: str | None
+    ) -> GitHubCustomComponentStatus:
         return GitHubCustomComponentStatus(
             installed_sha=installed_sha,
             remote_sha=evaluation.remote_sha,
@@ -466,6 +517,8 @@ class GitHubCustomComponentCoordinator(DataUpdateCoordinator[GitHubCustomCompone
             update_available=evaluation.update_available,
             local_version=evaluation.local_version,
             remote_version=evaluation.remote_version,
+            release_url=evaluation.release_url,
+            release_tag=target.release.tag if target.release else None,
         )
 
     async def _apply(self, sha: str) -> str:
