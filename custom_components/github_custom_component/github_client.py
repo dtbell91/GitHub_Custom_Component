@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 from dataclasses import dataclass
 import json
@@ -26,6 +27,7 @@ from .history import HistoryRef, build_history
 
 _API_TIMEOUT = aiohttp.ClientTimeout(total=30)
 _DOWNLOAD_TIMEOUT = aiohttp.ClientTimeout(total=180)
+_WRITE_BUFFER_BYTES = 1024 * 1024
 
 
 def _seg(value: str) -> str:
@@ -323,19 +325,34 @@ class GitHubClient:
     async def _write_body(
         self, response: aiohttp.ClientResponse, dest: Path, max_bytes: int
     ) -> None:
+        """Stream the archive to ``dest``.
+
+        File I/O runs in a worker thread, since Home Assistant forbids blocking
+        calls in the event loop. Chunks are buffered so a large archive does
+        not need one thread hop per network chunk.
+        """
+
         size = 0
+        buffer = bytearray()
+        handle = await asyncio.to_thread(dest.open, "wb")
         try:
-            with dest.open("wb") as handle:
-                async for chunk in response.content.iter_chunked(65536):
-                    size += len(chunk)
-                    if size > max_bytes:
-                        raise ArchiveError("Repository archive exceeds the size limit.")
-                    handle.write(chunk)
-        except ArchiveError:
-            dest.unlink(missing_ok=True)
+            async for chunk in response.content.iter_chunked(65536):
+                size += len(chunk)
+                if size > max_bytes:
+                    raise ArchiveError("Repository archive exceeds the size limit.")
+                buffer += chunk
+                if len(buffer) >= _WRITE_BUFFER_BYTES:
+                    await asyncio.to_thread(handle.write, bytes(buffer))
+                    buffer.clear()
+            if buffer:
+                await asyncio.to_thread(handle.write, bytes(buffer))
+        except BaseException:
+            await asyncio.to_thread(handle.close)
+            await asyncio.to_thread(dest.unlink, True)
             raise
+        await asyncio.to_thread(handle.close)
         if size == 0:
-            dest.unlink(missing_ok=True)
+            await asyncio.to_thread(dest.unlink, True)
             raise ArchiveError("GitHub returned an empty archive.")
 
     def _raise_for_status(self, response: aiohttp.ClientResponse) -> None:

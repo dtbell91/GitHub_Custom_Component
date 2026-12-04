@@ -425,3 +425,44 @@ async def test_validate_repository_following_releases(github, monkeypatch) -> No
         )
     assert (slug, branch) == ("owner/sample", "main")
     assert state.contents_refs[-1] == "v1.3.0"
+
+
+@pytest.mark.asyncio
+async def test_download_writes_the_file_off_the_event_loop(
+    github, tmp_path: Path, monkeypatch
+) -> None:
+    """Home Assistant flags file I/O on the event loop thread as a blocking call."""
+
+    import threading
+
+    state, base = github
+    # Larger than the write buffer, so it is written in several parts.
+    state.zip_bytes = bytes(range(256)) * 12_000
+    loop_thread = threading.get_ident()
+    open_threads: list[int] = []
+    real_open = Path.open
+
+    def tracking_open(self, *args, **kwargs):
+        open_threads.append(threading.get_ident())
+        return real_open(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", tracking_open)
+    dest = tmp_path / "repo.zip"
+    async with open_session() as session:
+        client = GitHubClient(session, TOKEN, api_base=base)
+        await client.download_archive("owner", "sample", state.sha, dest)
+    assert open_threads
+    assert loop_thread not in open_threads
+    assert dest.read_bytes() == state.zip_bytes
+
+
+@pytest.mark.asyncio
+async def test_oversized_download_leaves_no_partial_file(github, tmp_path: Path) -> None:
+    state, base = github
+    state.zip_bytes = b"x" * 4096
+    dest = tmp_path / "repo.zip"
+    async with open_session() as session:
+        client = GitHubClient(session, TOKEN, api_base=base)
+        with pytest.raises(ArchiveError):
+            await client.download_archive("owner", "sample", state.sha, dest, max_bytes=100)
+    assert not dest.exists()
