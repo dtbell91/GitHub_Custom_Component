@@ -174,15 +174,19 @@ The token is never written to the log.
 
 ## Development
 
-Requires Python 3.12.
+Requires Python 3.14, the version the pinned Home Assistant release needs. The minimum supported Home Assistant version in `hacs.json` tracks the release the tests are pinned to.
 
 ```bash
-python -m venv .venv
-.venv\Scripts\python -m pip install -r requirements_test.txt
-.venv\Scripts\python -m pytest
+python3.14 -m venv .venv
+.venv/bin/python -m pip install -r requirements_test.txt
+.venv/bin/python -m pytest
 ```
 
-On Linux or macOS, use `.venv/bin/python` instead of `.venv\Scripts\python`.
+On Windows, use `.venv\Scripts\python` instead of `.venv/bin/python`.
+
+CI runs the tests, hassfest, and HACS validation on every push and pull request. Dependabot proposes upgrades to the pinned test dependencies (including each new Home Assistant release) and to the GitHub Actions, which are pinned to commit SHAs.
+
+To publish a release, set `version` in `manifest.json`, commit, then push a matching tag such as `v1.2.0`. The release workflow checks that the tag and manifest agree, runs the tests, and creates the GitHub Release.
 
 The tests cover repository parsing, the manual and automatic decision, archive installation (including rejection of path traversal and symlinks), token handling, and a private-repository check followed by an install. They do not boot the Home Assistant UI.
 
