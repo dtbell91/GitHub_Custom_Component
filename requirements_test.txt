@@ -1,6 +1,6 @@
 # Pinned so CI results are reproducible. Dependabot proposes upgrades,
 # including each new Home Assistant release, and CI runs on each proposal.
 # homeassistant also pins aiohttp and the rest of its runtime dependencies.
-homeassistant==2026.12.0
+homeassistant==2026.12.1
 pytest==9.2.0
 pytest-asyncio==1.5.0
